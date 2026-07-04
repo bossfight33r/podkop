@@ -2,18 +2,30 @@
 import argparse
 import base64
 import json
+import os
 import subprocess
 import sys
 import urllib.request
 from urllib.parse import urlparse, unquote
 
 VERSION = "0.1.0"
+TG_CFG = "/etc/podkop-notify.json"
 
 def _uci_set(key, val):
 	subprocess.run(["uci", "set", f"{key}={val}"], check=True)
 
 def _uci_commit():
 	subprocess.run(["uci", "commit", "podkop"], check=True)
+
+def _tg_send(text):
+	if not os.path.exists(TG_CFG):
+		return
+	cfg = json.load(open(TG_CFG))
+	url = f"https://api.telegram.org/bot{cfg['token']}/sendMessage"
+	body = json.dumps({"chat_id": cfg["chat_id"], "text": text}).encode()
+	req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+	with urllib.request.urlopen(req, timeout=10) as r:
+		return json.load(r)
 
 def fetch_sub(url, timeout=10):
 	req = urllib.request.Request(url, headers={"User-Agent": "podkop-ctl/" + VERSION})
@@ -127,8 +139,24 @@ def cmd_test_proxies(args):
 		print(f"{name:40s} {delay:5d} ms  {bar}")
 
 def cmd_notify(args):
-	print("not implemented yet")
-	sys.exit(1)
+	if args.action == "setup":
+		token = input("bot token: ").strip()
+		chat_id = input("chat id: ").strip()
+		with open(TG_CFG, "w") as f:
+			json.dump({"token": token, "chat_id": chat_id}, f)
+		print("saved to", TG_CFG)
+	elif args.action == "test":
+		if not os.path.exists(TG_CFG):
+			print("run: podkop-ctl notify setup", file=sys.stderr)
+			sys.exit(1)
+		_tg_send("podkop-ctl test message")
+		print("sent")
+	elif args.action == "check":
+		if os.path.exists(TG_CFG):
+			cfg = json.load(open(TG_CFG))
+			print(f"configured: chat_id={cfg['chat_id']}")
+		else:
+			print("not configured")
 
 def main():
 	parser = argparse.ArgumentParser(prog="podkop-ctl")
