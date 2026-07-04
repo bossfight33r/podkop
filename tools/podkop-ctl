@@ -106,7 +106,7 @@ def cmd_import_sub(args):
 
 def cmd_test_proxies(args):
 	try:
-		with urllib.request.urlopen("http://127.0.0.1:9090/proxies", timeout=5) as r:
+		with urllib.request.urlopen("http://127.0.0.1:9090/proxies", timeout=args.timeout) as r:
 			data = json.load(r)
 	except Exception as e:
 		print(f"clash api error: {e}", file=sys.stderr)
@@ -119,8 +119,12 @@ def cmd_test_proxies(args):
 		delay = history[-1].get("delay", 0)
 		results.append((delay, name))
 	results.sort()
+	if args.json:
+		print(json.dumps([{"name": n, "delay": d} for d, n in results], indent=2))
+		return
 	for delay, name in results:
-		print(f"{name:40s} {delay:5d} ms")
+		bar = "█" * min(delay // 50, 20)
+		print(f"{name:40s} {delay:5d} ms  {bar}")
 
 def cmd_notify(args):
 	print("not implemented yet")
@@ -141,6 +145,8 @@ def main():
 
 	p = sub.add_parser("test-proxies")
 	p.add_argument("--section", default="main")
+	p.add_argument("--timeout", type=int, default=5)
+	p.add_argument("--json", action="store_true")
 	p.set_defaults(func=cmd_test_proxies)
 
 	p = sub.add_parser("notify")
