@@ -46,6 +46,30 @@ def parse_uri(uri):
 			}
 		except Exception:
 			return None
+	if scheme == "ss":
+		try:
+			p = urlparse(uri)
+			if "@" not in uri.split("://")[1]:
+				body = uri.split("://")[1].split("#")[0]
+				decoded = base64.b64decode(body + "==").decode()
+				_, rest = decoded.split(":", 1)
+				host, port_s = rest.rsplit(":", 1)
+				return {
+					"scheme": "ss",
+					"host": host,
+					"port": int(port_s),
+					"name": unquote(p.fragment) if p.fragment else "",
+					"raw": uri,
+				}
+			return {
+				"scheme": "ss",
+				"host": p.hostname or "",
+				"port": p.port or 0,
+				"name": unquote(p.fragment) if p.fragment else "",
+				"raw": uri,
+			}
+		except Exception:
+			return None
 	p = urlparse(uri)
 	return {
 		"scheme": scheme,
@@ -62,6 +86,8 @@ def cmd_import_sub(args):
 		print(e, file=sys.stderr)
 		sys.exit(1)
 	proxies = [p for p in (parse_uri(u) for u in uris) if p]
+	if args.proto:
+		proxies = [p for p in proxies if p["scheme"] in args.proto]
 	if args.limit:
 		proxies = proxies[:args.limit]
 	if not proxies:
@@ -95,6 +121,7 @@ def main():
 	p.add_argument("url")
 	p.add_argument("--section", default="main")
 	p.add_argument("--limit", type=int, default=0)
+	p.add_argument("--proto", nargs="+", choices=["vless", "vmess", "ss", "trojan", "hy2", "hysteria2"])
 	p.add_argument("--dry-run", action="store_true")
 	p.set_defaults(func=cmd_import_sub)
 
