@@ -3,6 +3,7 @@ import argparse
 import base64
 import sys
 import urllib.request
+from urllib.parse import urlparse, unquote
 
 VERSION = "0.1.0"
 
@@ -19,15 +20,39 @@ def fetch_sub(url, timeout=10):
 		lines = raw.decode().splitlines()
 	return [l.strip() for l in lines if l.strip()]
 
+def parse_uri(uri):
+	if not uri or "://" not in uri:
+		return None
+	scheme = uri.split("://")[0].lower()
+	if scheme not in ("vless", "vmess", "ss", "trojan", "hy2", "hysteria2"):
+		return None
+	p = urlparse(uri)
+	return {
+		"scheme": scheme,
+		"host": p.hostname or "",
+		"port": p.port or 0,
+		"name": unquote(p.fragment) if p.fragment else "",
+		"raw": uri,
+	}
+
 def cmd_import_sub(args):
 	try:
 		uris = fetch_sub(args.url)
 	except RuntimeError as e:
 		print(e, file=sys.stderr)
 		sys.exit(1)
-	print(f"got {len(uris)} lines")
-	for u in uris[:5]:
-		print(" ", u[:80])
+	proxies = [p for p in (parse_uri(u) for u in uris) if p]
+	if args.limit:
+		proxies = proxies[:args.limit]
+	if not proxies:
+		print("no valid proxies found", file=sys.stderr)
+		sys.exit(1)
+	if args.dry_run:
+		for p in proxies:
+			print(f"{p['scheme']:10s} {p['host']}:{p['port']}  {p['name']}")
+		print(f"\ntotal: {len(proxies)}")
+		return
+	print(f"parsed {len(proxies)} proxies (uci write not implemented yet)")
 
 def cmd_test_proxies(args):
 	print("not implemented yet")
