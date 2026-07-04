@@ -105,8 +105,22 @@ def cmd_import_sub(args):
 	print(f"imported {len(proxies)} proxies into section '{args.section}'")
 
 def cmd_test_proxies(args):
-	print("not implemented yet")
-	sys.exit(1)
+	try:
+		with urllib.request.urlopen("http://127.0.0.1:9090/proxies", timeout=5) as r:
+			data = json.load(r)
+	except Exception as e:
+		print(f"clash api error: {e}", file=sys.stderr)
+		sys.exit(1)
+	results = []
+	for name, info in data.get("proxies", {}).items():
+		history = info.get("history", [])
+		if not history:
+			continue
+		delay = history[-1].get("delay", 0)
+		results.append((delay, name))
+	results.sort()
+	for delay, name in results:
+		print(f"{name:40s} {delay:5d} ms")
 
 def cmd_notify(args):
 	print("not implemented yet")
