@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import base64
+import json
 import sys
 import urllib.request
 from urllib.parse import urlparse, unquote
@@ -26,6 +27,18 @@ def parse_uri(uri):
 	scheme = uri.split("://")[0].lower()
 	if scheme not in ("vless", "vmess", "ss", "trojan", "hy2", "hysteria2"):
 		return None
+	if scheme == "vmess":
+		try:
+			payload = json.loads(base64.b64decode(uri[8:] + "==").decode())
+			return {
+				"scheme": "vmess",
+				"host": payload.get("add", ""),
+				"port": int(payload.get("port", 0)),
+				"name": payload.get("ps", ""),
+				"raw": uri,
+			}
+		except Exception:
+			return None
 	p = urlparse(uri)
 	return {
 		"scheme": scheme,
