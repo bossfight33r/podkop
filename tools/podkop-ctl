@@ -2,11 +2,18 @@
 import argparse
 import base64
 import json
+import subprocess
 import sys
 import urllib.request
 from urllib.parse import urlparse, unquote
 
 VERSION = "0.1.0"
+
+def _uci_set(key, val):
+	subprocess.run(["uci", "set", f"{key}={val}"], check=True)
+
+def _uci_commit():
+	subprocess.run(["uci", "commit", "podkop"], check=True)
 
 def fetch_sub(url, timeout=10):
 	req = urllib.request.Request(url, headers={"User-Agent": "podkop-ctl/" + VERSION})
@@ -65,7 +72,11 @@ def cmd_import_sub(args):
 			print(f"{p['scheme']:10s} {p['host']}:{p['port']}  {p['name']}")
 		print(f"\ntotal: {len(proxies)}")
 		return
-	print(f"parsed {len(proxies)} proxies (uci write not implemented yet)")
+	links = " ".join(p["raw"] for p in proxies)
+	_uci_set(f"podkop.{args.section}.proxy_config_type", "urltest")
+	_uci_set(f"podkop.{args.section}.urltest_proxy_links", links)
+	_uci_commit()
+	print(f"imported {len(proxies)} proxies into section '{args.section}'")
 
 def cmd_test_proxies(args):
 	print("not implemented yet")
