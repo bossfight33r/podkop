@@ -102,7 +102,7 @@ def parse_uri(uri):
 
 def cmd_import_sub(args):
 	try:
-		uris = fetch_sub(args.url)
+		uris = fetch_sub(args.url, timeout=args.timeout)
 	except RuntimeError as e:
 		print(e, file=sys.stderr)
 		sys.exit(1)
@@ -210,19 +210,70 @@ def cmd_mirror(args):
 	print(f"install with: opkg install {args.dir}/*.ipk")
 
 def cmd_autoupdate(args):
-	print("not implemented yet")
-	sys.exit(1)
+	cron_path = "/etc/crontabs/root"
+	if args.action == "enable":
+		if not args.url:
+			print("--url required", file=sys.stderr)
+			sys.exit(1)
+		cron_line = f"0 */{args.interval} * * * podkop-ctl import-sub {args.url} --section {args.section}\n"
+		existing = open(cron_path).read() if os.path.exists(cron_path) else ""
+		if "podkop-ctl import-sub" in existing:
+			lines = [l for l in existing.splitlines() if "podkop-ctl import-sub" not in l]
+			existing = "\n".join(lines) + "\n"
+		with open(cron_path, "w") as f:
+			f.write(existing + cron_line)
+		subprocess.run(["/etc/init.d/cron", "restart"], check=False)
+		print(f"autoupdate enabled every {args.interval}h")
+	elif args.action == "disable":
+		if not os.path.exists(cron_path):
+			print("no crontab found")
+			return
+		lines = [l for l in open(cron_path).read().splitlines() if "podkop-ctl import-sub" not in l]
+		with open(cron_path, "w") as f:
+			f.write("\n".join(lines) + "\n")
+		subprocess.run(["/etc/init.d/cron", "restart"], check=False)
+		print("autoupdate disabled")
+	elif args.action == "status":
+		if os.path.exists(cron_path):
+			for line in open(cron_path):
+				if "podkop-ctl import-sub" in line:
+					print("enabled:", line.strip())
+					return
+		print("disabled")
 
 def cmd_backup(args):
-	print("not implemented yet")
-	sys.exit(1)
+	result = subprocess.run(["uci", "export", "podkop"], capture_output=True, text=True)
+	if result.returncode != 0:
+		print("uci export failed", file=sys.stderr)
+		sys.exit(1)
+	with open(args.file, "w") as f:
+		f.write(result.stdout)
+	print(f"backup saved to {args.file}")
 
 def cmd_restore(args):
-	print("not implemented yet")
-	sys.exit(1)
+	if not os.path.exists(args.file):
+		print(f"file not found: {args.file}", file=sys.stderr)
+		sys.exit(1)
+	with open(args.file) as f:
+		data = f.read()
+	subprocess.run(["uci", "import", "podkop"], input=data, text=True, check=True)
+	_uci_commit()
+	print(f"config restored from {args.file}")
 
 def cmd_healthcheck(args):
-	print("not implemented yet")
+	import time
+	for attempt in range(args.retries):
+		try:
+			with urllib.request.urlopen(args.url, timeout=args.timeout) as r:
+				_ = r.read(64)
+			print("ok")
+			return
+		except Exception:
+			if attempt < args.retries - 1:
+				time.sleep(3)
+	msg = f"podkop healthcheck failed: {args.url} unreachable"
+	print(msg, file=sys.stderr)
+	_tg_send(msg)
 	sys.exit(1)
 
 def main():
@@ -234,6 +285,7 @@ def main():
 	p.add_argument("url")
 	p.add_argument("--section", default="main")
 	p.add_argument("--limit", type=int, default=0)
+	p.add_argument("--timeout", type=int, default=10)
 	p.add_argument("--proto", nargs="+", choices=["vless", "vmess", "ss", "trojan", "hy2", "hysteria2"])
 	p.add_argument("--dry-run", action="store_true")
 	p.set_defaults(func=cmd_import_sub)
