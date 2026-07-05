@@ -170,7 +170,44 @@ def cmd_notify(args):
 def cmd_mirror(args):
 	os.makedirs(args.dir, exist_ok=True)
 	print(f"mirror dir: {args.dir}")
-	print("fetching package index... (not implemented yet)")
+	pkg_list_url = f"{OPENWRT_FEED}/Packages"
+	print("fetching package index...")
+	try:
+		with urllib.request.urlopen(pkg_list_url, timeout=15) as r:
+			pkg_list = r.read().decode()
+	except Exception as e:
+		print(f"error: {e}", file=sys.stderr)
+		sys.exit(1)
+	pkg_files = {}
+	current = {}
+	for line in pkg_list.splitlines():
+		if line.startswith("Package:"):
+			current = {"name": line.split(":", 1)[1].strip()}
+		elif line.startswith("Filename:") and current:
+			current["file"] = line.split(":", 1)[1].strip()
+		elif line == "" and current.get("name") and current.get("file"):
+			pkg_files[current["name"]] = current["file"]
+			current = {}
+	downloaded = 0
+	for pkg in PODKOP_PKGS:
+		fname = pkg_files.get(pkg)
+		if not fname:
+			print(f"  skip {pkg} (not in index)")
+			continue
+		url = f"{OPENWRT_FEED}/{fname}"
+		dest = os.path.join(args.dir, os.path.basename(fname))
+		if os.path.exists(dest) and not args.force:
+			print(f"  skip {pkg} (cached)")
+			continue
+		print(f"  {pkg}... ", end="", flush=True)
+		try:
+			urllib.request.urlretrieve(url, dest)
+			print("ok")
+			downloaded += 1
+		except Exception as e:
+			print(f"error: {e}")
+	print(f"\ndownloaded {downloaded} packages to {args.dir}")
+	print(f"install with: opkg install {args.dir}/*.ipk")
 
 def cmd_autoupdate(args):
 	print("not implemented yet")
