@@ -177,6 +177,15 @@ stop_main() {
 }
 
 start() {
+    local shutdown_correctly
+    config_get shutdown_correctly "settings" "shutdown_correctly"
+    if [ "$shutdown_correctly" -eq 0 ]; then
+        log "Previous shutdown was not clean, running cleanup before start"
+        stop_main
+        uci_set "podkop" "settings" "shutdown_correctly" 1
+        uci commit "podkop" && config_load "$PODKOP_CONFIG"
+    fi
+
     start_main
 
     config_get_bool dont_touch_dhcp "settings" "dont_touch_dhcp" 0
