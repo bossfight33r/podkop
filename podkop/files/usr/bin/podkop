@@ -211,9 +211,16 @@ stop() {
 }
 
 reload() {
+    local lockfile="/var/run/podkop_reload.lock"
+    if [ -f "$lockfile" ]; then
+        log "Reload already in progress, skipping"
+        return 0
+    fi
+    touch "$lockfile"
     log "Podkop reload"
     stop_main
     start_main
+    rm -f "$lockfile"
 }
 
 restart() {
