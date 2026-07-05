@@ -1597,8 +1597,20 @@ get_service_listen_address() {
         return 0
     fi
 
-    local interface="lan"
-    network_get_ipaddr service_listen_address "$interface"
+    local interface
+    for interface in lan br-lan lan0 eth0; do
+        network_get_ipaddr service_listen_address "$interface"
+        [ -n "$service_listen_address" ] && break
+    done
+
+    if [ -z "$service_listen_address" ]; then
+        local ifaces
+        ifaces="$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $2}' | head -5)"
+        for interface in $ifaces; do
+            network_get_ipaddr service_listen_address "$interface"
+            [ -n "$service_listen_address" ] && break
+        done
+    fi
 
     if [ -z "$service_listen_address" ]; then
         log "Failed to determine the listening IP address. Please open an issue to report this problem: https://github.com/itdoginfo/podkop/issues" "error"
