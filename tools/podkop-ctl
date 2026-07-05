@@ -158,7 +158,7 @@ def cmd_notify(args):
 		if not os.path.exists(TG_CFG):
 			print("run: podkop-ctl notify setup", file=sys.stderr)
 			sys.exit(1)
-		_tg_send("podkop-ctl test message")
+		_tg_send("podkop-ctl: connection OK ✓")
 		print("sent")
 	elif args.action == "check":
 		if os.path.exists(TG_CFG):
