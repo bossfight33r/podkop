@@ -74,7 +74,8 @@ def parse_uri(uri):
 				body = uri.split("://")[1].split("#")[0]
 				decoded = base64.b64decode(body + "==").decode()
 				_, rest = decoded.split(":", 1)
-				host, port_s = rest.rsplit(":", 1)
+				_, hostport = rest.rsplit("@", 1)
+				host, port_s = hostport.rsplit(":", 1)
 				return {
 					"scheme": "ss",
 					"host": host,
